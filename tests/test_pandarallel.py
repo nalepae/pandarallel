@@ -305,6 +305,21 @@ def test_dataframe_groupby_apply_complex(
     res.equals(res_parallel)
 
 
+@pytest.mark.parametrize("group_keys", (True, False))
+def test_dataframe_groupby_apply_same_index(pandarallel_init, group_keys):
+    # Each group's result keeps the group's index (a "transform-like" apply).
+    # With group_keys=False, pandas puts the rows back in their original order,
+    # so the groups have to be interleaved in the input for this to be tested.
+    df = pd.DataFrame(dict(a=[1, 2, 1, 2, 3, 1], b=[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]))
+
+    def func(df):
+        return df[["b"]] * 2
+
+    res = df.groupby("a", group_keys=group_keys).apply(func)
+    res_parallel = df.groupby("a", group_keys=group_keys).parallel_apply(func)
+    assert res.equals(res_parallel)
+
+
 def test_dataframe_groupby_rolling_apply(
     pandarallel_init, func_dataframe_groupby_rolling_apply, df_size
 ):

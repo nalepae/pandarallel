@@ -77,5 +77,11 @@ class DataFrameGroupBy:
             mutated = cast(List[bool], mutated)
 
             args = get_args(keys, values, df_groupby)
-  
-            return df_groupby._wrap_applied_output(*args, not_indexed_same=mutated)
+
+            # pandas expects a single bool here: True if *any* group's result is
+            # not indexed like its input. Passing the tuple of per-group flags
+            # was always truthy, so "transform-like" results (same index as the
+            # group) lost the original row order when group_keys=False.
+            return df_groupby._wrap_applied_output(
+                *args, not_indexed_same=any(mutated)
+            )
