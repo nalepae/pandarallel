@@ -293,6 +293,28 @@ def test_dataframe_groupby_apply(
     assert res.equals(res_parallel)
 
 
+def test_dataframe_groupby_apply_group_name(pandarallel_init, df_size):
+    # Inside `apply`, pandas gives each group a `name` attribute holding its key.
+    df = pd.DataFrame(
+        dict(
+            a=np.random.randint(1, 8, df_size),
+            b=np.random.randint(1, 3, df_size),
+            c=np.random.rand(df_size),
+        )
+    )
+
+    def func(group):
+        return pd.Series(dict(key=group.name, c=group["c"].sum()))
+
+    res = df.groupby("a").apply(func)
+    res_parallel = df.groupby("a").parallel_apply(func)
+    assert res.equals(res_parallel)
+
+    res = df.groupby(["a", "b"]).apply(func)
+    res_parallel = df.groupby(["a", "b"]).parallel_apply(func)
+    assert res.equals(res_parallel)
+
+
 def test_dataframe_groupby_apply_complex(
     pandarallel_init, func_dataframe_groupby_apply_complex, df_size
 ):
