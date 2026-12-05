@@ -6,6 +6,8 @@ import pandas as pd
 import pytest
 from pandarallel import pandarallel
 
+PANDAS_MAJOR = int(pd.__version__.split(".")[0])
+
 
 @pytest.fixture(params=(1000, 1))
 def df_size(request):
@@ -130,14 +132,16 @@ def func_dataframe_groupby_rolling_apply(request):
 
 @pytest.fixture(params=("named", "anonymous"))
 def func_dataframe_groupby_expanding_apply(request):
+    # Weights by position in the window, not by index label: pandas and
+    # pandarallel don't give the window the same index labels, so a function
+    # that aligns on the index (like the previous `x.multiply(pd.Series(...))`)
+    # gives different results even though the window values are the same.
     def func(x):
-        return (x.multiply(pd.Series(range(1, len(x)), dtype="float"))).sum()
+        return (x.to_numpy() * np.arange(1, len(x) + 1)).sum()
 
     return dict(
         named=func,
-        anonymous=lambda x: (
-            x.multiply(pd.Series(range(1, len(x)), dtype="float"))
-        ).sum(),
+        anonymous=lambda x: (x.to_numpy() * np.arange(1, len(x) + 1)).sum(),
     )[request.param]
 
 
@@ -296,13 +300,19 @@ def test_dataframe_groupby_apply(
 def test_dataframe_groupby_apply_complex(
     pandarallel_init, func_dataframe_groupby_apply_complex, df_size
 ):
+    if df_size == 1 and PANDAS_MAJOR < 2:
+        # With a single 1-row group, the result happens to be indexed like the
+        # group, and pandas < 2 then drops the group keys from the index
+        # (deprecated "transform-like" behaviour); pandarallel keeps them.
+        pytest.xfail("pandas < 2 drops group keys for transform-like apply")
+
     df = pd.DataFrame(
         dict(a=np.random.randint(1, 100, df_size), b=np.random.rand(df_size))
     )
 
     res = df.groupby("a").apply(func_dataframe_groupby_apply_complex)
     res_parallel = df.groupby("a").parallel_apply(func_dataframe_groupby_apply_complex)
-    res.equals(res_parallel)
+    assert res.equals(res_parallel)
 
 
 def test_dataframe_groupby_rolling_apply(
@@ -342,7 +352,7 @@ def test_dataframe_groupby_expanding_apply(
         .b.expanding()
         .parallel_apply(func_dataframe_groupby_expanding_apply, raw=False)
     )
-    res.equals(res_parallel)
+    assert res.equals(res_parallel)
 
 
 def test_dataframe_axis_0_no_reduction(
