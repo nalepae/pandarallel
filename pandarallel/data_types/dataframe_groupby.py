@@ -31,6 +31,10 @@ class DataFrameGroupBy:
             def compute_result(
                 key: int, df: pd.DataFrame
             ) -> Tuple[int, pd.DataFrame, bool]:
+                # pandas sets `name` to the group key before calling the function,
+                # so `lambda g: g.name` works with `apply`. The attribute is lost
+                # when the group is sent to the worker, so set it again here.
+                object.__setattr__(df, "name", key)
                 result = user_defined_function(
                     df, *user_defined_function_args, **user_defined_function_kwargs
                 )
